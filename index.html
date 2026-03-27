@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>交易截图 → Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f5f3;
+    color: #1a1a1a;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid #e0e0dc;
+    padding: 2rem;
+    width: 100%;
+    max-width: 700px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.06);
+  }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #888; margin-bottom: 1.5rem; }
+
+  .drop-zone {
+    border: 1.5px dashed #ccc;
+    border-radius: 12px;
+    padding: 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    background: #fafaf8;
+    margin-bottom: 1rem;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    background: #eff6ff;
+    border-color: #3b82f6;
+  }
+  .drop-zone-icon { font-size: 32px; margin-bottom: 8px; }
+  .drop-zone p { font-size: 14px; color: #666; }
+  .drop-zone p b { color: #1a1a1a; font-weight: 500; }
+  #fileInput { display: none; }
+
+  .thumbnails { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem; }
+  .thumb {
+    position: relative; width: 80px; height: 80px;
+    border-radius: 8px; overflow: hidden;
+    border: 0.5px solid #e0e0dc;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb .del {
+    position: absolute; top: 3px; right: 3px;
+    background: rgba(0,0,0,0.55); color: #fff;
+    border: none; border-radius: 50%;
+    width: 20px; height: 20px; cursor: pointer;
+    font-size: 12px; display: flex; align-items: center; justify-content: center;
+  }
+  .thumb-add {
+    display: flex; align-items: center; justify-content: center;
+    background: #fafaf8; border: 0.5px dashed #ccc;
+    border-radius: 8px; width: 80px; height: 80px;
+    font-size: 13px; color: #888; cursor: pointer;
+  }
+  .thumb-add:hover { background: #eff6ff; border-color: #3b82f6; }
+
+  .btn-row { display: flex; gap: 8px; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  button {
+    padding: 9px 18px; border-radius: 8px; font-size: 14px;
+    cursor: pointer; border: 0.5px solid #ccc;
+    background: transparent; color: #1a1a1a;
+    transition: background 0.12s; font-family: inherit;
+  }
+  button:hover { background: #f0f0ee; }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-primary {
+    background: #1a1a1a; color: #fff; border-color: #1a1a1a;
+  }
+  .btn-primary:hover { background: #333; }
+
+  .status-box {
+    border-radius: 8px; padding: 12px 16px;
+    font-size: 13px; margin-bottom: 1rem; display: none;
+  }
+  .status-box.info { background: #eff6ff; color: #1d4ed8; }
+  .status-box.success { background: #f0fdf4; color: #166534; }
+  .status-box.error { background: #fef2f2; color: #991b1b; }
+
+  .progress { height: 3px; background: #e5e5e5; border-radius: 2px; margin-bottom: 1rem; overflow: hidden; display: none; }
+  .progress-bar { height: 100%; background: #1a1a1a; width: 0%; transition: width 0.3s; }
+
+  .section-label {
+    font-size: 11px; font-weight: 600; color: #888;
+    text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px;
+  }
+  .table-wrap { border: 0.5px solid #e0e0dc; border-radius: 12px; overflow: hidden; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 600px; }
+  th {
+    background: #fafaf8; font-weight: 500; text-align: left;
+    padding: 9px 10px; border-bottom: 0.5px solid #e0e0dc;
+    font-size: 11px; color: #888; white-space: nowrap;
+  }
+  td { padding: 8px 10px; border-bottom: 0.5px solid #f0f0ee; color: #1a1a1a; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  .sell { color: #dc2626; font-weight: 500; }
+  .buy { color: #16a34a; font-weight: 500; }
+
+  hr { border: none; border-top: 0.5px solid #e0e0dc; margin: 1.5rem 0; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    display: inline-block; width: 13px; height: 13px;
+    border: 2px solid #ccc; border-top-color: #1a1a1a;
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+
+  .tip {
+    font-size: 12px; color: #aaa; margin-top: 1rem; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>交易截图 → Excel</h1>
+  <p class="subtitle">上传多张券商截图，AI 自动识别并导出为 Excel</p>
+
+  <div class="drop-zone" id="dropZone">
+    <div class="drop-zone-icon">📂</div>
+    <p><b>点击上传</b>或拖拽截图到此处</p>
+    <p style="margin-top:4px;font-size:12px;">支持 JPG / PNG，可同时上传多张</p>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" multiple />
+
+  <div class="thumbnails" id="thumbnails"></div>
+
+  <div class="btn-row">
+    <button class="btn-primary" id="parseBtn" disabled>识别截图</button>
+    <button id="clearBtn" disabled>清空</button>
+  </div>
+
+  <div class="progress" id="progress"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="status-box" id="statusBox"></div>
+
+  <div id="previewSection" style="display:none;">
+    <hr>
+    <div class="section-label">识别结果预览</div>
+    <div class="table-wrap">
+      <table id="previewTable">
+        <thead>
+          <tr>
+            <th>DATE</th><th>SYMBOL</th><th>ACTIVITY</th><th>PRICE</th>
+            <th>QTY</th><th>TIME (北京)</th><th>TIME (美东)</th><th>AMOUNT (JPY)</th>
+          </tr>
+        </thead>
+        <tbody id="previewBody"></tbody>
+      </table>
+    </div>
+    <div class="btn-row" style="margin-top:1rem;">
+      <button class="btn-primary" id="exportBtn">下载新 Excel</button>
+      <button id="appendBtn">追加到已有 Excel ↗</button>
+    </div>
+    <p class="tip">
+      「下载新 Excel」→ 每次生成独立文件<br>
+      「追加到已有 Excel」→ 选择你的总表，新数据追加到末尾后下载
+    </p>
+  </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const thumbnails = document.getElementById('thumbnails');
+const parseBtn = document.getElementById('parseBtn');
+const clearBtn = document.getElementById('clearBtn');
+const statusBox = document.getElementById('statusBox');
+const progress = document.getElementById('progress');
+const progressBar = document.getElementById('progressBar');
+const previewSection = document.getElementById('previewSection');
+const previewBody = document.getElementById('previewBody');
+const exportBtn = document.getElementById('exportBtn');
+const appendBtn = document.getElementById('appendBtn');
+
+let files = [];
+let parsedRows = [];
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); addFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+
+function addFiles(newFiles) {
+  for (const f of newFiles) {
+    if (f.type.startsWith('image/')) files.push(f);
+  }
+  renderThumbs();
+}
+
+function renderThumbs() {
+  thumbnails.innerHTML = '';
+  files.forEach((f, i) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(f);
+    const btn = document.createElement('button');
+    btn.className = 'del';
+    btn.textContent = '×';
+    btn.onclick = () => { files.splice(i, 1); renderThumbs(); };
+    div.appendChild(img); div.appendChild(btn);
+    thumbnails.appendChild(div);
+  });
+  if (files.length > 0) {
+    const add = document.createElement('div');
+    add.className = 'thumb-add';
+    add.textContent = '+ 添加';
+    add.onclick = () => fileInput.click();
+    thumbnails.appendChild(add);
+  }
+  parseBtn.disabled = files.length === 0;
+  clearBtn.disabled = files.length === 0;
+}
+
+clearBtn.addEventListener('click', () => {
+  files = []; parsedRows = [];
+  renderThumbs();
+  previewSection.style.display = 'none';
+  hideStatus();
+});
+
+function showStatus(msg, type) {
+  statusBox.innerHTML = msg;
+  statusBox.className = 'status-box ' + type;
+  statusBox.style.display = 'block';
+}
+function hideStatus() { statusBox.style.display = 'none'; }
+
+function setProgress(pct) {
+  progress.style.display = 'block';
+  progressBar.style.width = pct + '%';
+  if (pct >= 100) setTimeout(() => { progress.style.display = 'none'; }, 600);
+}
+
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function bjToET(bjTime) {
+  if (!bjTime) return '';
+  const [h, m] = bjTime.split(':').map(Number);
+  let etH = h - 13;
+  if (etH < 0) etH += 24;
+  return String(etH).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+
+const SYSTEM_PROMPT = `You are a financial trade parser. Extract ALL trades from the brokerage screenshot. Return ONLY valid JSON array, no markdown, no explanation.
+
+Each object must have exactly these keys:
+- date: string YYYYMMDD
+- symbol: string like "5016.T"
+- activity: "T-BUY" or "T-SELL"
+- price: number
+- quantity: number
+- time_bj: string "HH:MM" (the time shown in the screenshot is Beijing time)
+- amount: number (the JPY amount shown, positive number)
+
+Rules:
+- "Sold" = T-SELL, "Bought" = T-BUY
+- Extract every single trade row visible
+- If date not shown assume today in format YYYYMMDD
+- Return only the JSON array, nothing else`;
+
+parseBtn.addEventListener('click', async () => {
+  if (!files.length) return;
+  parseBtn.disabled = true;
+  parsedRows = [];
+  previewSection.style.display = 'none';
+  showStatus('<span class="spinner"></span>正在识别截图，请稍候...', 'info');
+  setProgress(10);
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const b64 = await toBase64(files[i]);
+      setProgress(10 + ((i + 0.5) / files.length) * 75);
+
+      const resp = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: SYSTEM_PROMPT,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: files[i].type, data: b64 } },
+              { type: 'text', text: 'Extract all trades from this screenshot as JSON array.' }
+            ]
+          }]
+        })
+      });
+
+      if (!resp.ok) {
+        const err = await resp.json();
+        throw new Error(err.error?.message || '请求失败');
+      }
+
+      const data = await resp.json();
+      const text = data.content?.find(c => c.type === 'text')?.text || '[]';
+      let rows;
+      try { rows = JSON.parse(text.replace(/```json|```/g, '').trim()); }
+      catch { rows = []; }
+      parsedRows.push(...rows);
+    }
+
+    setProgress(100);
+
+    if (!parsedRows.length) {
+      showStatus('未能识别到交易记录，请确认截图清晰且包含交易列表', 'error');
+      parseBtn.disabled = false;
+      return;
+    }
+
+    parsedRows.sort((a, b) => (a.time_bj || '').localeCompare(b.time_bj || ''));
+
+    previewBody.innerHTML = '';
+    parsedRows.forEach(r => {
+      const tr = document.createElement('tr');
+      const isSell = r.activity === 'T-SELL';
+      tr.innerHTML = `
+        <td>${r.date || ''}</td>
+        <td>${r.symbol || ''}</td>
+        <td class="${isSell ? 'sell' : 'buy'}">${r.activity || ''}</td>
+        <td>${(r.price || '').toLocaleString()}</td>
+        <td>${(r.quantity || '').toLocaleString()}</td>
+        <td>${r.time_bj || ''}</td>
+        <td>${bjToET(r.time_bj)}</td>
+        <td>${(r.amount || '').toLocaleString()}</td>`;
+      previewBody.appendChild(tr);
+    });
+
+    previewSection.style.display = 'block';
+    showStatus(`识别完成，共 ${parsedRows.length} 条交易记录`, 'success');
+  } catch (err) {
+    showStatus('识别出错：' + err.message, 'error');
+  }
+  parseBtn.disabled = false;
+});
+
+const HEADERS = ['DATE','SYMBOL','ACTIVITY DESC','PRICE','QUANTITY','TOTAL QUANTITY','TIME (北京)','TIME (美东)','RESULT'];
+const COL_WIDTHS = [14,10,16,10,10,16,14,14,14];
+
+function rowsToAoa(rows) {
+  return rows.map(r => [
+    r.date || '', r.symbol || '', r.activity || '',
+    r.price || '', r.quantity || '', '',
+    r.time_bj || '', bjToET(r.time_bj), r.amount || ''
+  ]);
+}
+
+function buildWorkbook(rows, existingWb) {
+  const wb = existingWb || XLSX.utils.book_new();
+  const sheetName = 'Trades';
+  let existingData = [];
+
+  if (existingWb && existingWb.SheetNames.includes(sheetName)) {
+    const ws = existingWb.Sheets[sheetName];
+    existingData = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    if (existingData.length > 0 && existingData[0][0] === 'DATE') existingData.shift();
+  }
+
+  const allData = [HEADERS, ...existingData, ...rowsToAoa(rows)];
+  const newWs = XLSX.utils.aoa_to_sheet(allData);
+  newWs['!cols'] = COL_WIDTHS.map(w => ({ wch: w }));
+
+  if (existingWb && existingWb.SheetNames.includes(sheetName)) {
+    existingWb.Sheets[sheetName] = newWs;
+    return existingWb;
+  } else {
+    XLSX.utils.book_append_sheet(wb, newWs, sheetName);
+    return wb;
+  }
+}
+
+exportBtn.addEventListener('click', () => {
+  const wb = buildWorkbook(parsedRows, null);
+  const date = parsedRows[0]?.date || 'trades';
+  XLSX.writeFile(wb, `trades_${date}.xlsx`);
+});
+
+appendBtn.addEventListener('click', () => {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.xlsx';
+  input.onchange = () => {
+    const f = input.files[0];
+    const reader = new FileReader();
+    reader.onload = e => {
+      const data = new Uint8Array(e.target.result);
+      const existingWb = XLSX.read(data, { type: 'array' });
+      const wb = buildWorkbook(parsedRows, existingWb);
+      XLSX.writeFile(wb, f.name);
+      showStatus(`已追加 ${parsedRows.length} 条记录到 ${f.name}，文件已下载`, 'success');
+    };
+    reader.readAsArrayBuffer(f);
+  };
+  input.click();
+});
+</script>
+</body>
+</html>
